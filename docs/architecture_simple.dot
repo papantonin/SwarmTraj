@@ -1,0 +1,28 @@
+// Same eight blocks and edges as docs/architecture_simple.md.
+digraph SwarmTrajSimple {
+    graph [rankdir=TB, bgcolor="white", fontname="DejaVu Sans", fontsize=22,
+           labelloc=t, label="SwarmTraj | Simplified architecture\n2026-11-02",
+           nodesep=0.45, ranksep=0.45, pad=0.3];
+    node [shape=box, style="rounded,filled", color="#687b8c", penwidth=1.2,
+          fontname="DejaVu Sans", fontsize=14, margin="0.20,0.14"];
+    edge [color="#526576", penwidth=1.4, arrowsize=0.8];
+
+    Inputs [label="Python: mission preparation\nand aircraft JSON profiles", fillcolor="#e8f2fb"];
+    Generate [label="C++: generate candidate trajectories", fillcolor="#e8f5ec"];
+    Validate [label="C++: validate physics and obstacles\nover the full horizon", fillcolor="#e8f5ec"];
+    Select [label="C++: select a compatible fleet plan\nand recheck separation", fillcolor="#e8f5ec"];
+    Plans [label="Export: each aircraft receives\nits own plan and profile", fillcolor="#edf0f4"];
+    Local [label="C++ point-mass simulation:\nown-state and own-clock tracking", fillcolor="#e8f2fb"];
+    Gazebo [label="Optional PX4/Gazebo:\nspatial adaptation and\naircraft-specific model", fillcolor="#fff2df"];
+    Results [label="Python: observation,\n3D visualization and reports", fillcolor="#edf0f4"];
+
+    {rank=same; Local; Gazebo;}
+    Inputs -> Generate;
+    Generate -> Validate;
+    Validate -> Select;
+    Select -> Plans;
+    Plans -> Local;
+    Plans -> Gazebo;
+    Local -> Results;
+    Gazebo -> Results;
+}

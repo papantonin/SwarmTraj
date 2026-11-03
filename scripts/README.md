@@ -57,6 +57,7 @@ bench remain specific to the illustrative 5 kg prototype. See the
 | [report_generator_replay.py](report_generator_replay.py) | Saved-input generator comparison, independent saved-plan revalidation and default-promotion blockers |
 | [diagnose_campaign_execution.py](diagnose_campaign_execution.py) | Observer-only replay of original envelope checks |
 | [visualize_campaign_plans.py](visualize_campaign_plans.py) | Saved-plan galleries with original targets and obstacles |
+| [render_architecture.py](render_architecture.py) | Derive DOT, PDF, SVG and PNG architecture diagrams from the documented Mermaid graph |
 
 See the [scaling campaign guide](../docs/scaling_campaign.md). Consistency
 audits do not independently revalidate trajectory physics. Failed trials and

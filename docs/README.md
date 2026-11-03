@@ -40,6 +40,7 @@ missions do not inherit the planner's timing or separation claims.
 - [Complete native physical planner: migration and qualification](native_planner.md)
 - [Default C++ planner: selection, installation and saved-scenario compatibility](planner_defaults.md)
 - [Current architecture: profiles, C++ planning, local execution and PX4/Gazebo boundaries](architecture.md)
+- [Simplified architecture: main pipeline and simulation branches](architecture_simple.md)
 - [Mission editor: essential inputs and Advanced settings](scenario_editor.md)
 
 ## Measurements and validation

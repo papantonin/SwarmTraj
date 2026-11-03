@@ -1,6 +1,6 @@
 # SwarmTraj architecture
 
-Updated 2026-10-30. C++20 is the only production trajectory-planning and local
+Updated 2026-11-02. C++20 is the only production trajectory-planning and local
 point-mass execution engine. Python supplies configuration, the mission editor,
 process scheduling, immutable data exchange and independent verification.
 PX4/Gazebo is a separate aerodynamic simulation with its own controllers.
@@ -29,6 +29,15 @@ flowchart TB
     Runtime["Isolated Gazebo world and independent PX4 instances; readiness and bounded warm-start gates"]
     Flight["PX4 own-aircraft control; Gazebo aerodynamics, sensors and collisions"]
     Completion["Observer-only measurements; land or acknowledged and verified own-model removal"]
+    BenchBind["Physical v3 profile plus separate lift and control assumptions"]
+    ForceBench["Reusable C++ Gazebo force benches; isolated physics checks, no flight qualification"]
+    Compact["Experimental 5 kg geometry, inertias and C++ force/moment plugin; aircraft-specific"]
+    CompactGate["Compact reference gate: one aircraft, straight level flight, own-profile identity"]
+    CompactSpatial["Derived spatial waypoints, target and reference visuals; original full-horizon plan retained"]
+    CompactWarm["Isolated PX4: ground readiness, valid mission, normal arm, one-shot warm start and estimated-state gate"]
+    CompactFlight["PX4 own-sensor control and Gazebo C++ plant; bootstrap observer-only after release"]
+    CompactObserve["Observer-only phase reports: tracking/target OR native brake response; shutdown before landing"]
+    Limits["Future Gazebo work: generic profile-driven airframes; arbitrary compact paths, native dive/recovery and compact fleets"]
     Results["Python reports, telemetry, hashes, plots and 3D playback"]
     Request --> Bind
     Profiles --> Bind
@@ -57,21 +66,32 @@ flowchart TB
     Flight --> Completion
     Completion --> Results
     Failure --> Results
+    Profiles --> BenchBind
+    BenchBind --> ForceBench
+    BenchBind -->|matched compact records only| Compact
+    OwnPlan --> CompactGate
+    Compact --> CompactWarm
+    CompactGate --> CompactSpatial
+    CompactSpatial --> CompactWarm
+    CompactWarm --> CompactFlight
+    CompactFlight --> CompactObserve
+    CompactObserve --> Results
+    ForceBench --> Results
 ```
 
 The printable [Graphviz source](architecture.dot) expresses the same major
 components. Generate PDF/SVG outputs from the repository root:
 
 ```bash
-mkdir -p results/architecture-diagram
-dot -Tpdf docs/architecture.dot -o results/architecture-diagram/architecture.pdf
-dot -Tsvg docs/architecture.dot -o results/architecture-diagram/architecture.svg
+.venv/bin/python scripts/render_architecture.py
 ```
 
 Graphviz (`dot`) is needed only to render this document, not to run the planner.
 Generated illustrations belong in ignored `results/`; tracked Markdown and DOT
-sources describe the current implementation. Update both when changing the
-pipeline. These are architecture illustrations, not trajectory validation evidence.
+sources describe the current implementation. The renderer derives DOT and all
+output formats from the Mermaid graph and records source fingerprints. Previous
+output revisions are archived locally. Update the Markdown graph when changing
+the pipeline. These are architecture illustrations, not trajectory validation evidence.
 
 ## Configuration and aircraft binding
 
@@ -88,8 +108,10 @@ Mission inputs and aircraft physics have separate contracts:
 
 `--flight-regime` selects one declared mission-wide speed. Explicit `--airspeed`
 or `--drone-speed` overrides the default cruise request; combining those with an
-explicit regime is rejected. Phase-dependent automatic speed switching is not
-implemented. Loading a profile into the editor preserves the existing snapshot;
+explicit regime is rejected. Optional `--phase-speeds` requests an integrated
+own-aircraft speed schedule, with actual cruise/terminal/recovery attainment
+checks. These operating setpoints do not replace thrust, braking or envelope
+limits; unsupported combinations fail explicitly. Loading a profile into the editor preserves the existing snapshot;
 it does not silently substitute nominal speeds or enlarge loiter circles.
 
 Profiles are immutable, strictly validated and hashed with their original

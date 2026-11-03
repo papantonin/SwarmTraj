@@ -1,6 +1,6 @@
 // Same component graph as docs/architecture.md; update both together.
 digraph SwarmTraj {
-graph [rankdir=TB, newrank=true, bgcolor="white", fontname="DejaVu Sans", fontsize=20, labelloc=t, label="SwarmTraj architecture | 2026-10-30\nRequired C++ engine, Python interface and independent audits", nodesep=0.3, ranksep=0.5, pad=0.25];
+graph [rankdir=TB, newrank=true, bgcolor="white", fontname="DejaVu Sans", fontsize=20, labelloc=t, label="SwarmTraj architecture | 2026-11-02\nRequired C++ engine, Python interface and independent audits", nodesep=0.3, ranksep=0.5, pad=0.25];
 node [shape=box, style="rounded,filled", fillcolor="white", color="#546575", fontname="DejaVu Sans", fontsize=11, margin="0.12,0.09"];
 edge [color="#526576", fontname="DejaVu Sans", fontsize=9, arrowsize=0.7];
 subgraph cluster_inputs {
@@ -35,6 +35,24 @@ Runtime [label="Isolated Gazebo world and independent PX4\ninstances; readiness 
 Flight [label="PX4 own-aircraft control; Gazebo\naerodynamics, sensors and collisions",shape=box];
 Completion [label="Observer-only measurements; land or\nacknowledged and verified own-model removal",shape=box];
 }
+subgraph cluster_compact {
+label="EXPERIMENTAL COMPACT PX4 / GAZEBO | Bounded single-aircraft trials"; fontsize=13; style="rounded,filled"; fillcolor="#fff2df"; color="#bac5ce";
+CompactGate [label="Compact reference gate: one aircraft,\nstraight level flight, own-profile identity",shape=box];
+CompactSpatial [label="Derived spatial waypoints, target and\nreference visuals; original full-horizon\nplan retained",shape=box];
+CompactWarm [label="Isolated PX4: ground readiness, valid\nmission, normal arm, one-shot warm start\nand estimated-state gate",shape=box];
+CompactFlight [label="PX4 own-sensor control and Gazebo C++\nplant; bootstrap observer-only after\nrelease",shape=box];
+CompactObserve [label="Observer-only phase reports:\ntracking/target OR native brake response;\nshutdown before landing",shape=box];
+}
+subgraph cluster_physics {
+label="EXPERIMENTAL PHYSICS | Separate from production planning"; fontsize=13; style="rounded,filled"; fillcolor="#f1eafa"; color="#bac5ce";
+BenchBind [label="Physical v3 profile plus separate lift and\ncontrol assumptions",shape=box];
+ForceBench [label="Reusable C++ Gazebo force benches; isolated\nphysics checks, no flight qualification",shape=box];
+Compact [label="Experimental 5 kg geometry, inertias and\nC++ force/moment plugin; aircraft-specific",shape=box];
+}
+subgraph cluster_future {
+label="FUTURE WORK | Not implemented"; fontsize=13; style="rounded,filled"; fillcolor="#f4f4f4"; color="#bac5ce";
+Limits [label="Future Gazebo work: generic profile-driven\nairframes; arbitrary compact paths, native\ndive/recovery and compact fleets",shape=box];
+}
 Results [label="Python reports, telemetry, hashes, plots and 3D\nplayback",fillcolor="#edf0f4"];
 {rank=same;Local;Gate;}
 Request -> Bind;
@@ -64,4 +82,15 @@ Runtime -> Flight;
 Flight -> Completion;
 Completion -> Results;
 Failure -> Results;
+Profiles -> BenchBind;
+BenchBind -> ForceBench;
+BenchBind -> Compact [label="matched compact records\nonly"];
+OwnPlan -> CompactGate;
+Compact -> CompactWarm;
+CompactGate -> CompactSpatial;
+CompactSpatial -> CompactWarm;
+CompactWarm -> CompactFlight;
+CompactFlight -> CompactObserve;
+CompactObserve -> Results;
+ForceBench -> Results;
 }
