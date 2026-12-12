@@ -62,7 +62,7 @@ def test_reanalysis_rejects_changed_runtime_sources(tmp_path, monkeypatch):
 def test_cli_execution_backend_rejects_legacy_before_planning(monkeypatch, tmp_path):
     import runpy
     import swarm_sim.trajectory2d as trajectory
-    monkeypatch.setattr(trajectory, 'plan_mission', lambda *a, **kw: pytest.fail('must reject before planning'))
+    monkeypatch.setattr(trajectory, 'plan_replicated_mission', lambda *a, **kw: pytest.fail('must reject before planning'))
     script = SCRIPTS.parent / 'examples/trajectory_2d.py'
     namespace = runpy.run_path(str(script))
     monkeypatch.setattr(sys, 'argv', [str(script), '--no-gui', '--execution-backend', 'cpp',

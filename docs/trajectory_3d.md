@@ -20,6 +20,36 @@ including initial loiter, actual target passage, recovery and onward flight.
 Every candidate receives independent physical validation before joint selection,
 followed by independent final separation, reservation and obstacle rechecks.
 
+## Replicated planning from the t=0 snapshot
+
+The native simulator delivers the same frozen set of aircraft states, ordered
+by ID, to one isolated process per drone on the host. Every process receives
+the same mission settings and `--seed` and runs the full C++ algorithm,
+including the joint selection. The shared seed initializes the same per-ID
+random streams on every replica. Each drone computes the same set of
+trajectories and retains its own member of that set for local execution.
+
+The simulator requires exact SHA-256 agreement on the inputs and planning
+outputs before execution. A mismatch produces `planning_disagreement` with no
+individual plan exports or flight replay. `planning_report.json` lists the
+replica fingerprints and statuses under `diagnostics.replicated_planning`
+and records process IDs and computation times under `timings.replicas`.
+
+```bash
+.venv/bin/python examples/trajectory_3d.py --no-gui --num-drones 4 --seed 7
+.venv/bin/python examples/trajectory_3d.py --no-gui --planning-mode centralized
+```
+
+Replicated planning is the launcher default. Each replica does a complete
+fleet calculation, so CPU work grows with the number of aircraft. `--workers`
+sets catalog parallelism **within** each planner. The Python API exposes
+`plan_replicated_mission(snapshots, config)`. Call it from an importable entry
+point guarded by `if __name__ == "__main__":` for Python process spawning.
+See [in-flight preparation](mission_pipeline.md#2-preparation-while-aircraft-remain-in-loiter)
+for the optional simulated readiness gate.
+
+## Native planner options
+
 Opt-in `--candidate-guidance rejections` also handles repeated own approach
 alignment failures: bounded proposals extend the approach join distance by
 5–30 seconds of nominal flight. This does not extend the horizon/deadline or
@@ -368,3 +398,20 @@ This model includes neither terrain meshes, a battery budget, takeoff nor landin
 Reaching an altitude
 of 0 m represents only a coordinate in this model, not a landing procedure.
 Full flight dynamics and hardware validation remain separate stages.
+
+## Record a wind forecast at designation
+
+```bash
+.venv/bin/python examples/trajectory_3d.py --no-gui \
+  --wind-forecast examples/scenarios/designation_wind_forecast.json
+```
+
+The optional forecast records horizontal velocity in the simulation's world X
+and Y axes, in m/s towards the direction of flow. Its validity interval must
+cover designation time (mission second zero). The sample also specifies the
+issue time, source and uncertainty in m/s.
+
+The mission fingerprint includes the supplied forecast so planning replicas
+can check agreement on that input. The planning report labels its use
+`recorded_only`. Trajectory generation and simulated wind injection are
+independent of this option. See the [wind qualification design](jsbsim_wind_qualification.md).

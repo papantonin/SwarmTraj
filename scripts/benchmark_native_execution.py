@@ -5,6 +5,7 @@ evaluation. This is offline point-mass execution, not PX4/Gazebo flight latency.
 """
 
 import argparse
+from dataclasses import asdict
 import gzip
 import hashlib
 import json
@@ -20,6 +21,7 @@ import numpy as np
 
 from benchmark_scaling_campaign import decode
 from diagnose_campaign_execution import load_plan
+from swarm_sim.trajectory2d.aircraft_profiles import aircraft_profile_from_dict
 from swarm_sim.trajectory2d.execution import simulate
 from swarm_sim.trajectory2d.native_backend import identity, require_execution_native
 from swarm_sim.trajectory2d.perturbations import position_bias_vectors
@@ -41,7 +43,7 @@ def sources():
     return {str(p.relative_to(ROOT)): digest(p) for p in paths}
 
 
-def load_document(path):
+def load_document(path, *, allow_aircraft_assignments=False):
     path = Path(path)
     opener = gzip.open if path.suffix == '.gz' else open
     with opener(path, 'rt') as stream:
@@ -52,12 +54,23 @@ def load_document(path):
         raise ValueError(f'mission hash mismatch: {path}')
     # decode() is the common-airframe campaign decoder. Do not silently discard
     # per-ID profiles; those are covered by dedicated own-physics regressions.
-    if document.get('aircraft_profiles') or document['config'].get('aircraft_profiles'):
+    if not allow_aircraft_assignments and (
+            document.get('aircraft_profiles') or document['config'].get('aircraft_profiles')):
         raise ValueError('this saved-campaign benchmark supports common-airframe missions only')
-    _, config = decode(document)
+    profiles = tuple((row['drone_id'], aircraft_profile_from_dict(row['profile']))
+                     for row in document.get('aircraft_profiles', ()))
+    if [{'drone_id': identifier, **profile.record()} for identifier, profile in profiles] != document.get('aircraft_profiles', []):
+        raise ValueError('saved aircraft profile identities differ from their contents')
+    snapshots, config = decode(document, aircraft_profiles=profiles)
+    if json.dumps(asdict(config)['aircraft_profiles'], sort_keys=True) != json.dumps(
+            document['config'].get('aircraft_profiles', []), sort_keys=True):
+        raise ValueError('saved aircraft assignments differ from the mission configuration')
+    config.require_aircraft_ids(s.drone_id for s in snapshots)
     plans = tuple(load_plan(p) for p in document['plans'])
     if not plans or [p.to_dict() for p in plans] != document['plans']:
         raise ValueError('saved plans failed exact reconstruction')
+    if profiles and any(p.aircraft_profile != config.profile_for(p.drone_id) for p in plans):
+        raise ValueError('saved plan aircraft profile differs from its assigned profile')
     return document, config, plans
 
 

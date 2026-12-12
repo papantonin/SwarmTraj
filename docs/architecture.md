@@ -1,6 +1,6 @@
 # SwarmTraj architecture
 
-Updated 2026-11-02. C++20 is the only production trajectory-planning and local
+Updated 2026-11-30. C++20 is the only production trajectory-planning and local
 point-mass execution engine. Python supplies configuration, the mission editor,
 process scheduling, immutable data exchange and independent verification.
 PX4/Gazebo is a separate aerodynamic simulation with its own controllers.
@@ -20,7 +20,7 @@ flowchart TB
     Search["C++ bounded joint selection: pair distances, clock/tracking margins, optional reservations"]
     Recheck["C++ independent final joint recheck; immutable original mission"]
     Failure["Explicit input rejection, catalog exhaustion or search budget diagnostic"]
-    OwnPlan["Export: each aircraft receives only its own plan and own profile"]
+    OwnPlan["Require matching fingerprints for replicated planning. Export only own plans and profiles."]
     Local["C++ own-reference sampling, local tracking, wind estimation and held-control protection"]
     Motion["C++ simulated motion; Python own-clock events and synthetic sensors"]
     Audit["Python independent observer: physical envelope, tracking, contact, obstacles and separation"]
@@ -129,10 +129,17 @@ See [aircraft profiles](aircraft_profiles.md),
 
 ## Native planning and validation
 
-One worker calls the complete standalone C++ mission API. Explicit multiple
-workers keep deterministic, spawn-based Python scheduling around native catalogs;
-worker errors propagate and transferred plan arrays remain read-only. There is
-no Python production fallback and no thread-pool replacement.
+The native simulator launcher defaults to a separate full fleet calculation
+per simulated drone. Spawned processes all receive the same ID-ordered
+designation snapshot and configuration, including the seed. Execution starts
+only when all replicas produce the same mission fingerprint and each has its
+own validated trajectory. See
+[replicated planning](trajectory_3d.md#replicated-planning-from-the-t0-snapshot).
+
+Within one planner, one catalog worker calls the complete standalone C++
+mission API. Multiple catalog workers keep deterministic, spawn-based Python
+scheduling around native catalogs. Worker errors propagate and transferred
+plan arrays remain read-only.
 
 C++ owns deterministic approach-sector assignment, NumPy-compatible PCG64 streams,
 physical proposals, resumable catalogs, rejection feedback, optional obstacle
@@ -218,7 +225,7 @@ not establish adequate propulsion, tracking performance or native-model fidelity
 | Responsibility | Files |
 |---|---|
 | Configuration, profiles and production policy | `src/swarm_sim/trajectory2d/{planning,aircraft_profiles,production}.py` |
-| Python/native adapters | `src/swarm_sim/trajectory2d/{native_planning,native_backend,parallel,catalog}.py` |
+| Python/native adapters and planning processes | `src/swarm_sim/trajectory2d/{native_planning,native_backend,parallel,replicated,catalog}.py` |
 | Native dynamics, proposals and catalogs | `native/src/{flight,proposals,catalog,random,approach}.cpp` |
 | Native search and independent checks | `native/src/{search,reservations,validation,joint_validation,mission}.cpp` |
 | Native own reference and controller | `native/src/execution.cpp` |

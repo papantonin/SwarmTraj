@@ -23,7 +23,35 @@ jobs:
       - name: Headless trajectory example
         env:
           MPLBACKEND: Agg
-        run: .venv/bin/python examples/trajectory_3d.py --no-gui --workers 1
+        run: .venv/bin/python examples/trajectory_3d.py --no-gui --planning-mode centralized --workers 1
+      - name: Install JSBSim and fetch pinned model fixtures
+        if: matrix.mode == 'full'
+        run: |
+          .venv/bin/python -m pip install -e '.[jsbsim]'
+          PYTHONPATH=scripts .venv/bin/python -c '
+          from pathlib import Path
+          import jsbsim
+          import swarm_sim._trajectory_native
+          from validate_jsbsim_rascal import verify_model
+          from validate_jsbsim_x8 import DEFAULT_ROOT, prepare_model
+
+          prepare_model(DEFAULT_ROOT, fetch=True)
+          verify_model(Path("results/jsbsim-models/rascal110"), download=True)
+          '
+      - name: Required JSBSim integration and regression tests
+        if: matrix.mode == 'full'
+        env:
+          MPLBACKEND: Agg
+        run: |
+          ./scripts/test.sh tests/test_jsbsim*.py --junitxml=results/jsbsim-tests.xml
+          .venv/bin/python -c '
+          from xml.etree import ElementTree as ET
+
+          cases = ET.parse("results/jsbsim-tests.xml").findall(".//testcase")
+          skipped = [case.get("name") for case in cases if case.find("skipped") is not None]
+          if not cases or skipped:
+              raise SystemExit(f"JSBSim integration must run without skips: {skipped}")
+          '
       - name: Full test suite and PyBullet examples
         if: matrix.mode == 'full'
         env:

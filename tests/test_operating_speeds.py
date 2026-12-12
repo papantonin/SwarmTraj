@@ -56,7 +56,7 @@ def test_cli_uses_profile_cruise_or_explicit_requested_speed(tmp_path,monkeypatc
         assert config.limits.max_speed==16
         assert config.flight.max_brake_acceleration==0
         raise Captured
-    monkeypatch.setitem(main.__globals__,'plan_mission',inspect)
+    monkeypatch.setitem(main.__globals__,'plan_replicated_mission',inspect)
     monkeypatch.setattr(sys,'argv',['trajectory_3d.py','--no-gui','--num-drones','1',
         '--aircraft-profile',str(source),'--output',str(tmp_path/'run'),*options])
     with pytest.raises(Captured):main()

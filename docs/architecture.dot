@@ -1,6 +1,6 @@
 // Same component graph as docs/architecture.md; update both together.
 digraph SwarmTraj {
-graph [rankdir=TB, newrank=true, bgcolor="white", fontname="DejaVu Sans", fontsize=20, labelloc=t, label="SwarmTraj architecture | 2026-11-02\nRequired C++ engine, Python interface and independent audits", nodesep=0.3, ranksep=0.5, pad=0.25];
+graph [rankdir=TB, newrank=true, bgcolor="white", fontname="DejaVu Sans", fontsize=20, labelloc=t, label="SwarmTraj architecture | 2026-11-30\nRequired C++ engine, Python interface and independent audits", nodesep=0.3, ranksep=0.5, pad=0.25];
 node [shape=box, style="rounded,filled", fillcolor="white", color="#546575", fontname="DejaVu Sans", fontsize=11, margin="0.12,0.09"];
 edge [color="#526576", fontname="DejaVu Sans", fontsize=9, arrowsize=0.7];
 subgraph cluster_inputs {
@@ -19,7 +19,7 @@ Catalogs [label="C++ reproducible per-drone catalogs; Python\nspawn scheduling i
 Search [label="C++ bounded joint selection: pair\ndistances, clock/tracking margins, optional\nreservations",shape=box];
 Recheck [label="C++ independent final joint recheck;\nimmutable original mission",shape=box];
 Failure [label="Explicit input rejection, catalog\nexhaustion or search budget diagnostic",shape=box];
-OwnPlan [label="Export: each aircraft receives only its own\nplan and own profile",shape=box];
+OwnPlan [label="Require matching fingerprints for\nreplicated planning. Export only own plans\nand profiles.",shape=box];
 }
 subgraph cluster_local {
 label="POINT-MASS EXECUTION | Own aircraft only"; fontsize=13; style="rounded,filled"; fillcolor="#e8f2fb"; color="#bac5ce";

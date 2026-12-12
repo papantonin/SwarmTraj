@@ -57,20 +57,21 @@ def test_missing_default_native_backend_fails_before_catalog_or_python_fallback(
         plan_mission(separate_loiter_snapshot(1), Config(dimensions=3))
 
 
-@pytest.mark.parametrize('options,mode,backend,workers', [
-    ([], 'physical_mission', 'cpp', 1),
-    (['--workers', '0'], 'physical_mission', 'cpp', 0),
-    (['--workers', '2'], 'physical_mission', 'cpp', 2),
+@pytest.mark.parametrize('options,planner,workers', [
+    ([], 'plan_replicated_mission', 1),
+    (['--workers', '0'], 'plan_replicated_mission', 0),
+    (['--workers', '2'], 'plan_replicated_mission', 2),
+    (['--planning-mode', 'centralized'], 'plan_mission', 1),
 ])
-def test_cli_uses_effective_modes_and_preserves_explicit_worker_choices(monkeypatch, tmp_path, options, mode, backend, workers):
+def test_cli_uses_effective_modes_and_preserves_explicit_worker_choices(monkeypatch, tmp_path, options, planner, workers):
     import swarm_sim.trajectory2d as package
     import swarm_sim.trajectory2d.native_planning as native
     class Reached(Exception):
         pass
     def inspect(snapshots, config):
-        assert (config.generator_mode, config.numerical_backend, config.planning_workers) == (mode, backend, workers)
+        assert (config.generator_mode, config.numerical_backend, config.planning_workers) == ('physical_mission', 'cpp', workers)
         raise Reached
-    monkeypatch.setattr(package, 'plan_mission', inspect)
+    monkeypatch.setattr(package, planner, inspect)
     monkeypatch.setattr(native, 'require_planner', lambda: None)
     namespace = runpy.run_path(str(ROOT/'examples/trajectory_2d.py'))
     monkeypatch.setattr(sys, 'argv', ['trajectory_3d.py', '--no-gui', '--output', str(tmp_path/'run'), *options])

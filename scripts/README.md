@@ -121,7 +121,6 @@ introduce a new PX4/Gazebo flight claim.
 |---|---|
 | [validate_vertical_flight.py](validate_vertical_flight.py) | Manufactured fixtures and independent unbanked ODE comparison |
 | [validate_flight_envelope.py](validate_flight_envelope.py) | Boundary classifications and steady-equilibrium experiments |
-| [phase2_pullout_bench.py](phase2_pullout_bench.py) | Historical local pull-out/seed comparison; scalar coefficients are no longer used in mission generation |
 
 ## Local result organization
 

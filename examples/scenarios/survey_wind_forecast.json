@@ -1,0 +1,12 @@
+{
+  "schema_version": 1,
+  "frame": "world_xy",
+  "units": "m/s",
+  "direction": "flow_to",
+  "velocity_xy_mps": [0.0, 2.0],
+  "issued_at_s": 0.0,
+  "valid_from_s": 0.0,
+  "valid_until_s": 30.0,
+  "uncertainty_mps": 0.0,
+  "source": "Nominal synthetic survey forecast"
+}

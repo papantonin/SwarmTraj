@@ -72,6 +72,16 @@ def test_measured_backend_latency_gates_fixed_activation_without_refresh(monkeyp
     assert gate['all_ready']==ready and result.validated==ready
     assert result.timings['planning_measured_wall_s']==pytest.approx(duration)
     assert result.status==('validated' if ready else 'preparation_not_ready')
+    timing = gate['timing_diagnostics']
+    assert timing['planning_budget_s'] == pytest.approx(1.5)
+    assert timing['planning_duration_used_s'] == pytest.approx(duration)
+    assert timing['planning_duration_source'] == 'measured'
+    assert 'timing_diagnostics' not in result.diagnostics['preparation']
+    if ready:
+        assert not timing['blockers']
+    else:
+        assert [row['cause'] for row in timing['blockers']] == ['planning_exceeded_ready_time'] * 3
+        assert timing['blockers'][-1]['late_by_s'] == pytest.approx(6.5)
 
 
 @pytest.mark.parametrize('duration,ready',[(1.5-1e-8,True),(1.5,True),(1.5+1e-8,False)])
@@ -95,3 +105,20 @@ def test_explicit_simulated_latency_and_missing_ack_override_fast_computation(mo
         assert result.validated==ready
         assert result.timings['preparation_timeline']['activation_time_s']==3.
         assert result.timings['planning_measured_wall_s']==9.
+        timing = result.timings['preparation_timeline']['timing_diagnostics']
+        assert timing['planning_duration_used_s'] == settings.simulated_planning_s
+        assert timing['planning_duration_source'] == 'simulated'
+        if settings.missing_ack_ids:
+            assert timing['blockers'] == [
+                {'drone_id': 1, 'cause': 'missing_acknowledgement', 'late_by_s': None}
+            ]
+
+
+@pytest.mark.parametrize('planning_s,expected_cause', [
+    (2.1, 'upload_exceeded_ready_time'),
+    (1.55, 'acknowledgement_exceeded_ready_time'),
+])
+def test_centralized_gate_reports_first_late_preparation_stage(planning_s, expected_cause):
+    gate = readiness(separate_loiter_snapshot(3), Config(activation_time=3.), Preparation(), planning_s)
+    assert not gate['all_ready']
+    assert gate['timing_diagnostics']['blockers'][-1]['cause'] == expected_cause

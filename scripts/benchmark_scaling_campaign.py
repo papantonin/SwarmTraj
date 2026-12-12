@@ -181,7 +181,7 @@ def make_jobs(counts, seeds, random_scenes, suites):
     return jobs
 
 
-def decode(job):
+def decode(job, *, aircraft_profiles=()):
     fields = dict(job['config'])
     fields.setdefault('dimensions', 2)
     fields.setdefault('generator_mode', 'geometric')
@@ -192,7 +192,7 @@ def decode(job):
     fields['limits'] = Limits(**fields['limits'])
     fields['flight'] = FlightLimits(**fields['flight'])
     fields['obstacles'] = tuple(Obstacle(**o) for o in fields['obstacles'])
-    fields['aircraft_profiles'] = ()
+    fields['aircraft_profiles'] = aircraft_profiles
     for key in ('target', 'cruise_altitude_range', 'speed_profile_range'):
         if fields[key] is not None:
             fields[key] = tuple(fields[key])

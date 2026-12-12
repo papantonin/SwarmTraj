@@ -138,8 +138,9 @@ provides the numerical case-study inputs used here: wing area 10.57 ft², empty
 weight 13 lb and fuel capacity 1.5 lb. It also defines an angle-of-attack-dependent
 drag contribution whose zero-angle value is 0.028, an induced coefficient 0.04
 and a maximum tabulated lift coefficient 1.4. These are **simulation-model
-parameters**, not verified real-aircraft measurements. No upstream XML, engine,
-mesh or executable code is imported or run by this project.
+parameters**, not verified real-aircraft measurements. The reduced profiles use
+those numerical assumptions. A separate [optional Rascal JSBSim bench](jsbsim_maneuvers.md#rascal-110-characterization)
+runs the pinned upstream model and propulsion data in offline simulation.
 
 For the two local approximate profiles, assume fixed density `rho=1.225 kg/m³`,
 `S=10.57*0.09290304 m²`, and masses `13*0.45359237 kg` or
@@ -246,10 +247,9 @@ Recorded current-development experiments:
   was opened; loading two profiles, drone/target selection and reset were exercised
   programmatically through its GUI event loop. The saved layout was inspected.
 
-These are model-conditional functional checks, not real-aircraft certification,
-scalability or timing benchmarks. Mass/geometry-driven 6-DoF dynamics, calibrated
-propulsion/performance curves, terrain meshes and direct JSBSim execution remain
-separate future work.
+These model-conditional checks characterize the reduced SwarmTraj profiles.
+The separate JSBSim experiments use dedicated aircraft models and report
+their own simulated performance.
 
 The final complete regression run (`./scripts/test.sh`) passed **664 tests** in
 698.16 s, with four existing Gymnasium float32-bound warnings. No production

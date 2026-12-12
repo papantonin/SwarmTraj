@@ -1,0 +1,32 @@
+{
+  "schema": "swarm-aircraft-profile-v2",
+  "model": "coordinated_point_mass_v1",
+  "unit_system": "SI",
+  "name": "skywalker_x8_jsbsim_approx",
+  "description": "Illustrative profile for the corrected Project AirSim X8 simulation. Drag is fitted to steady JSBSim samples at 16, 18, 20, 22 and 23 m/s. The thrust cap uses an assumed 22 N at 3.364 kg. The enclosing radius, stall speed and maneuver bounds are bench assumptions.",
+  "calibration_status": "illustrative",
+  "geometry": {"bounding_radius_m": 1.2},
+  "limits": {
+    "min_airspeed_m_s": 16,
+    "max_airspeed_m_s": 24,
+    "max_bank_deg": 30,
+    "max_roll_rate_deg_s": 30,
+    "stall_speed_1g_m_s": 12,
+    "stall_margin": 1.15,
+    "min_load_factor": 0.5,
+    "max_load_factor": 1.5,
+    "max_flight_path_deg": 8,
+    "max_flight_path_rate_deg_s": 4,
+    "max_climb_rate_m_s": 2,
+    "max_descent_rate_m_s": 3,
+    "max_vertical_acceleration_m_s2": 1.2
+  },
+  "actuators": {
+    "max_thrust_acceleration_m_s2": 6.539833531510107,
+    "max_airbrake_acceleration_m_s2": 0
+  },
+  "drag": {
+    "parasitic_coefficient_per_m": 0.003442031152995462,
+    "induced_coefficient_m3_per_s4": 2.68681006196957
+  }
+}

@@ -7,8 +7,8 @@ These instructions apply throughout this repository unless a more specific
 
 This is a Python drone-swarm simulation and trajectory-planning project.
 The main development path is coordinated fixed-wing trajectory generation:
-take a shared initial snapshot, generate reproducible candidate trajectories,
-select a compatible combination centrally, and execute each plan using only
+take a shared initial snapshot, replicate deterministic candidate generation
+and joint selection per simulated aircraft, and execute each plan using only
 that aircraft's own state and clock. No ground-station or inter-drone telemetry
 is available to controllers during execution.
 
@@ -40,6 +40,8 @@ Do not translate the interface as an incidental documentation change.
   - `execution_safety.py`: observer-only envelope events and shared acceptance
     criteria; preserve both sides of asynchronous actuator switches.
   - `parallel.py`: deterministic, spawn-based catalog generation.
+  - `replicated.py`: independent full planning per simulated aircraft, shared
+    designation inputs and exact agreement before execution.
   - `catalog.py`: resumable per-drone catalogs, rejection stages and timings.
   - `search.py`: compatibility import for the sole native joint-search adapter.
   - `conflict_guidance.py`: offline sampled pair witnesses and bounded proposal
@@ -186,8 +188,8 @@ bash scripts/setup.sh
 # Default coupled 3D scenario, without GUI
 .venv/bin/python examples/trajectory_3d.py --no-gui
 
-# Native parallel catalogs (all numerical work remains C++)
-.venv/bin/python examples/trajectory_3d.py --workers 2 --no-gui
+# Native parallel catalogs in one fleet planner (all numerical work remains C++)
+.venv/bin/python examples/trajectory_3d.py --planning-mode centralized --workers 2 --no-gui
 
 # Ten-aircraft scenario, initial altitudes 30–120 m
 .venv/bin/python examples/trajectory_3d.py --no-gui --num-drones 10 \
@@ -272,7 +274,8 @@ C++ is the only production planning/execution backend; `Config()` defaults to
 coupled 3D physical C++. Python retains independent verification and orchestration.
 Historical planar/geometric/legacy inputs retain their recorded metadata for
 inspection, but cannot launch production. Explicit migration writes a new record.
-The library and CLI default to one worker. See `docs/planner_defaults.md`.
+Each planner defaults to one catalog worker. The trajectory CLI defaults to
+one complete planning replica per simulated aircraft. See `docs/planner_defaults.md`.
 Performance-only changes must retain validation points, budgets and margins.
 Use the benchmark's result signatures to compare identical scenarios, and
 report actual hardware, settings and measured timings rather than guaranteed

@@ -42,15 +42,22 @@ before planning or simulation output. Missing/incompatible native extensions
 fail with build instructions; pure Python production builds and fallback are
 retired.
 
-`plan_mission(snapshots)` uses coupled 3D physical C++ planning. Use
+`plan_mission(snapshots)` runs one coupled 3D physical C++ planner. Use
 `Config()` (or explicitly `Config(dimensions=3)`) for production configuration.
 `Config` can still represent explicitly recorded historical modes for inspection
 and independent validation; that does not enable a retired production backend.
 
-One worker calls the complete native planner once. Explicit `--workers 2` or
-`--workers 0` retains spawn-based scheduling: proposals, catalogs, selection and
-final checks remain native. Failures propagate and transferred plans stay
-immutable.
+The trajectory launcher defaults to one complete planning replica per
+simulated drone, with a host process for each replica. Use `--replica-workers N`
+to run at most `N` replicas at a time in batches of fresh processes. All drones
+still compute the complete fleet plan and must agree on its fingerprint.
+Use `--planning-mode centralized` to run one planner for the fleet. Within
+each planner, one catalog worker calls the complete native
+planner once. Explicit `--workers 2` or `--workers 0` uses spawn-based catalog
+scheduling with native proposals, catalogs, selection and final checks. This
+inner setting applies separately to every active replica.
+Failures propagate and transferred plans stay immutable. See
+[replicated planning](trajectory_3d.md#replicated-planning-from-the-t0-snapshot).
 
 ## Archived scenarios and explicit migration
 

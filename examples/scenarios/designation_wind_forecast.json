@@ -1,0 +1,12 @@
+{
+  "schema_version": 1,
+  "frame": "world_xy",
+  "units": "m/s",
+  "direction": "flow_to",
+  "velocity_xy_mps": [2.0, -1.0],
+  "issued_at_s": -10.0,
+  "valid_from_s": -5.0,
+  "valid_until_s": 60.0,
+  "uncertainty_mps": 0.5,
+  "source": "QA synthetic forecast"
+}

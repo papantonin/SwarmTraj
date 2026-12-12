@@ -1,0 +1,31 @@
+{
+  "schema": "swarmtraj-jsbsim-bindings-v1",
+  "aircraft": [
+    {
+      "drone_id": 0,
+      "profile_sha256": "7588d8b3895b154a412b7618a3f5251853b4e92cf467fe9cd4c40bf5473676a5",
+      "adapter": "conventional",
+      "model": "c172r",
+      "root": null,
+      "settings": {"climb_command_fraction": 0.56, "roll_rate_feedforward": 0.50},
+      "assets": {
+        "aircraft/c172r/c172r.xml": "9d6233236fd55b078336f200a556d66d051d9a7f367f3ecfc314f374c5e8a4c9",
+        "engine/engIO360C.xml": "fb6bb746b2c9ec9851c16957c7db3134e034945cf010834c154756aa18efefef",
+        "engine/prop_Clark_Y7570.xml": "b8b071294196f5ab66b980aeae088ba0fec5d847506e77a2f0c6216d4a46ffb9"
+      }
+    },
+    {
+      "drone_id": 1,
+      "profile_sha256": "b9482aefd59d25b4923e5b3df165f0ddca1b356a7f328c8c82b1dba814f408dc",
+      "adapter": "conventional",
+      "model": "c172p",
+      "root": null,
+      "settings": {"roll_rate_feedforward": 0.60},
+      "assets": {
+        "aircraft/c172p/c172p.xml": "0af58c613f7bca7e1d85f4b2e178a4d7b0b14dda6d5f79b38c571d9911187aa4",
+        "engine/eng_io320.xml": "0cedc1e356a7a572a175f351a4abb952ba91081219a37dc7192bce3a2181d8c6",
+        "engine/prop_75in2f.xml": "6481edf1da940fdea5358913d226c3e25d3e6b8209b4805370258a9a65ca7403"
+      }
+    }
+  ]
+}

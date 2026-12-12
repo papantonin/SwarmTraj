@@ -10,7 +10,7 @@ from time import perf_counter
 
 import numpy as np
 
-from swarm_sim.trajectory2d import Config, Limits, separate_loiter_snapshot, plan_mission
+from swarm_sim.trajectory2d import Config, Limits, separate_loiter_snapshot, plan_mission, plan_replicated_mission
 from swarm_sim.trajectory2d.execution import simulate, check_execution_backend
 from swarm_sim.trajectory2d.planning import mission_document
 from swarm_sim.trajectory2d.scenario_editor import edit_scenario
@@ -20,6 +20,7 @@ from swarm_sim.trajectory2d.parallel import worker_count
 from swarm_sim.trajectory2d.obstacles import Obstacle, load_obstacles
 from swarm_sim.trajectory2d.perturbations import position_bias_vectors, wind_at
 from swarm_sim.trajectory2d.aircraft_profiles import load_aircraft_profile
+from swarm_sim.trajectory2d.wind_forecast import load_wind_forecast
 
 
 # None defaults let us distinguish explicit overrides, even when the user
@@ -84,7 +85,7 @@ def main():
     parser.add_argument("--target", type=float, nargs=2, default=(140, 50), metavar=("X", "Y"))
     parser.add_argument("--drone-position", type=float, nargs=2, action="append", metavar=("X", "Y"),
                         help="Initial aircraft position in metres; repeat once per drone, in ID order")
-    parser.add_argument("--seed", type=int, default=7)
+    parser.add_argument("--seed", type=int, default=7, help="Shared mission planning seed (default 7)")
     parser.add_argument("--horizon", type=float, default=90,
                         help="Total simulated mission duration, including loiter and post-arrival recovery (s)")
     parser.add_argument("--arrival-deadline", type=float,
@@ -121,16 +122,22 @@ def main():
                         help="Extra refinement-node cap, also limited by max-search-nodes; retain best feasible plan")
     parser.add_argument("--margin-expansion-rounds", type=int, default=1,
                         help="Maximum targeted catalog extensions after first success; 0 optimizes existing catalogs only")
+    parser.add_argument("--planning-mode", choices=("replicated", "centralized"), default="replicated",
+                        help="Run the full planner independently per simulated drone (default) or once for the fleet")
     parser.add_argument("--workers", type=int,
-                        help="Native catalog processes: default 1; explicit 0 = automatic spawn selection")
+                        help="Native catalog processes per planner: default 1; explicit 0 = automatic spawn selection")
+    parser.add_argument("--replica-workers", type=int, metavar="N",
+                        help="Cap concurrent full planning replicas (default: one process per drone). "
+                             "Catalog workers are configured separately by --workers for each replica.")
     parser.add_argument("--rollout-check-interval", type=int, default=16,
                         help=argparse.SUPPRESS)
     parser.add_argument("--max-search-nodes", type=int, default=30000,
                         help="Maximum cumulative search branch expansions across all rounds")
     parser.add_argument("--activation-time", type=float, default=3)
     parser.add_argument("--prepare-in-flight", action="store_true",
-                        help="Gate activation on simulated in-flight planning/upload/acknowledgements; use a sufficient activation-time")
-    parser.add_argument("--upload-delay", type=float, default=.25, help="Seconds per sequential plan upload")
+                        help="Gate activation on simulated in-flight plan readiness and acknowledgements")
+    parser.add_argument("--upload-delay", type=float, default=.25,
+                        help="Seconds per sequential plan upload in centralized in-flight preparation")
     parser.add_argument("--ack-delay", type=float, default=.1, help="Acknowledgement delay in seconds")
     parser.add_argument("--activation-guard", type=float, default=.5, help="Readiness guard before earliest clock-shifted activation")
     parser.add_argument("--planning-latency", type=float, help="Explicit simulated planning duration; default uses measured wall time")
@@ -173,6 +180,9 @@ def main():
     parser.add_argument("--position-bound", type=float, default=2)
     parser.add_argument("--clock-offset", type=float, default=0, help="Offsets spread from -value to +value (s)")
     parser.add_argument("--clock-drift", type=float, default=0, help="Clock drift spread from -value to +value (s/s)")
+    parser.add_argument("--wind-forecast", metavar="JSON", type=Path,
+                        help="Record a v1 world-XY flow-to wind forecast (m/s) valid at designation t=0. "
+                             "Times are in mission seconds. Recorded only for provenance.")
     parser.add_argument("--wind", type=float, default=0, help="Synthetic wind norm in m/s")
     parser.add_argument("--wind-model", choices=("rotating", "constant", "gust"), default="rotating",
                         help="Bounded horizontal velocity disturbance; not aerodynamic gust forces")
@@ -190,6 +200,11 @@ def main():
     parser.add_argument("--edit-scenario", action=argparse.BooleanOptionalAction, default=None,
                         help="Place drones and target interactively (default with gui, except pick-target)")
     args = parser.parse_args()
+    if args.replica_workers is not None:
+        if args.planning_mode != "replicated":
+            parser.error("--replica-workers requires --planning-mode replicated")
+        if args.replica_workers < 1:
+            parser.error("--replica-workers must be a positive integer")
     if args.aircraft_profile is not None:
         if len(args.aircraft_profile) != 1:
             parser.error('only one common aircraft profile is allowed; use drone-profile for explicit per-ID assignments')
@@ -289,10 +304,12 @@ def main():
         snapshots = tuple(replace(s, state=(*position, *s.state[2:]))
                           for s, position in zip(snapshots, args.drone_position))
     try:
+        wind_forecast = load_wind_forecast(args.wind_forecast) if args.wind_forecast is not None else None
         obstacles = load_obstacles(args.obstacles) if args.obstacles else ()
         obstacles += tuple(Obstacle.cylinder(*values) for values in (args.obstacle_cylinder or []))
         obstacles += tuple(Obstacle.box(*values) for values in (args.obstacle_box or []))
         config = Config(seed=args.seed, target=tuple(args.target), horizon=args.horizon,
+                        wind_forecast=wind_forecast,
                         speed_schedule='operating' if args.phase_speeds else 'constant',
                         terminal_regime=(args.flight_regime or ('dive' if (args.descent_angle if args.descent_angle is not None else
                             (30 if args.arrival_mode=='common' else 0))>0 else 'cruise')) if args.phase_speeds else 'dive',
@@ -381,13 +398,25 @@ def main():
             print(f"Preparation cancelled: {error}")
             return 0
     worker_limit = worker_count(config.planning_workers, len(snapshots))
-    print(f"Planning from the t=0 snapshot… (up to {worker_limit} processes)", flush=True)
+    replicated = args.planning_mode == "replicated"
+    if replicated:
+        replica_limit = min(args.replica_workers or len(snapshots), len(snapshots))
+        print(f"Running {len(snapshots)} independent planners from the shared t=0 snapshot "
+              f"(seed {config.seed}, up to {replica_limit} concurrent replicas "
+              f"and {worker_limit} catalog workers per replica)", flush=True)
+    else:
+        print(f"Planning centrally from the t=0 snapshot (up to {worker_limit} catalog workers)", flush=True)
     planning_start = perf_counter()
     from swarm_sim.trajectory2d.preparation import Preparation, prepare_mission
     try:
         preparation = Preparation(args.upload_delay, args.ack_delay, args.activation_guard,
                                   args.planning_latency, tuple(args.missing_ack))
-        result = prepare_mission(snapshots, config, preparation) if args.prepare_in_flight else plan_mission(snapshots, config)
+        replica_options = {} if args.replica_workers is None else {"replica_workers": args.replica_workers}
+        if args.prepare_in_flight:
+            result = prepare_mission(snapshots, config, preparation, replicated=replicated, **replica_options)
+        else:
+            planner = plan_replicated_mission if replicated else plan_mission
+            result = planner(snapshots, config, **replica_options)
     except (ValueError, RuntimeError) as error:
         parser.error(str(error))
     planning_elapsed = perf_counter() - planning_start
@@ -396,13 +425,19 @@ def main():
     document = mission_document(result, config, snapshots, aircraft_profile=aircraft_profile)
     (args.output / "mission.json").write_text(json.dumps(document, indent=2, allow_nan=False))
     planning_report = {"status": result.status, "reason": result.reason,
-                       "diagnostics": result.diagnostics, "timings": result.timings}
+                       "planning_mode": args.planning_mode, "diagnostics": result.diagnostics, "timings": result.timings}
     if aircraft_profile is not None:
         planning_report['aircraft_profile'] = aircraft_profile.record()
     if config.aircraft_profiles:
         planning_report['aircraft_profiles'] = document['aircraft_profiles']
+    if config.wind_forecast is not None:
+        planning_report["wind_forecast"] = {"usage": "recorded_only", "record": document["wind_forecast"]}
+        print("Designation wind forecast recorded only.", flush=True)
     (args.output / "planning_report.json").write_text(json.dumps(planning_report, indent=2, allow_nan=False))
     print(f"Status: {result.status} — {result.reason}")
+    agreement = result.diagnostics.get("replicated_planning")
+    if agreement and agreement["agreed"]:
+        print(f"All {len(snapshots)} planning replicas agree on the mission fingerprint.", flush=True)
     if result.diagnostics:
         print(f"Time by stage: catalogs {result.timings.get('catalog_wall_s', 0):.2f} s; "
               f"search {result.timings.get('search_wall_s', 0):.3f} s", flush=True)
@@ -463,8 +498,19 @@ def main():
     print(f"Planning diagnostics: {args.output / 'planning_report.json'}", flush=True)
     if args.prepare_in_flight:
         gate = result.timings["preparation_timeline"]
-        print(f"In-flight preparation: activation at {config.activation_time:g} s; "
-              f"all plans ready: {gate['all_ready']}", flush=True)
+        timing_diagnostics = gate["timing_diagnostics"]
+        print(f"In-flight activation at {config.activation_time:g} s, "
+              f"acknowledgements due by {gate['latest_ready_time_s']:.3f} s, "
+              f"all plans ready = {gate['all_ready']}", flush=True)
+        print(f"Planning budget {timing_diagnostics['planning_budget_s']:.3f} s, "
+              f"measured wall time {result.timings['planning_measured_wall_s']:.3f} s, "
+              f"gate used {timing_diagnostics['planning_duration_used_s']:.3f} s "
+              f"({timing_diagnostics['planning_duration_source']})", flush=True)
+        for blocker in timing_diagnostics["blockers"]:
+            late_by = blocker["late_by_s"]
+            detail = "" if late_by is None else f", acknowledgement {late_by:.3f} s late"
+            print(f"Drone {blocker['drone_id']} readiness failed "
+                  f"({blocker['cause'].replace('_', ' ')}{detail})", flush=True)
     if not result.validated:
         return 2
     if config.dimensions == 3:
@@ -495,6 +541,7 @@ def main():
                           position_biases=position_bias_vectors([p.drone_id for p in result.plans], args.position_bias, config.dimensions),
                           disturbance_seed=args.disturbance_seed, execution_backend=args.execution_backend)
     evaluation.report.update({"planning_wall_time_s": planning_elapsed,
+                              "planning_mode": args.planning_mode,
                               "planning_diagnostics": result.diagnostics,
                               "planning_timings": result.timings,
                               "planning_workers_requested": config.planning_workers,

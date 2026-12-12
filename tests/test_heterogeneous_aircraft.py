@@ -191,7 +191,7 @@ def test_cli_binds_profiles_before_planning_and_keeps_mission_requests(monkeypat
         assert len(initial) == 4 and config.for_drone(1).flight.max_brake_acceleration == 0
         assert config.target_altitude is None and config.descent_angle_deg == 0
         raise Reached
-    monkeypatch.setitem(launcher['main'].__globals__, 'plan_mission', inspect)
+    monkeypatch.setitem(launcher['main'].__globals__, 'plan_replicated_mission', inspect)
     options = [v for i, path in enumerate((REFERENCE, TRAINING, REFERENCE, TRAINING))
                for v in ('--drone-profile', str(i), str(path))]
     monkeypatch.setattr(sys, 'argv', ['trajectory_2d.py', '--no-gui', '--arrival-mode', 'layers',

@@ -93,13 +93,29 @@ bash scripts/setup.sh --trajectory
 There is no need to activate the environment when using `.venv/bin/python`.
 To use `python` directly, first run `source .venv/bin/activate`.
 
+### Optional JSBSim validation
+
+After trajectory setup, install the pinned JSBSim extra in the same environment.
+The stock C172 models ship with JSBSim. The X8 and Rascal integration tests use
+separate, hash-verified model assets fetched from GitHub into `results/`.
+
+```bash
+.venv/bin/python -m pip install -e '.[jsbsim]'
+.venv/bin/python scripts/validate_jsbsim_x8.py --fetch-model --output results/x8-install-check
+.venv/bin/python scripts/validate_jsbsim_rascal.py --fetch-model --output results/rascal-install-check
+MPLBACKEND=Agg ./scripts/test.sh tests/test_jsbsim*.py
+```
+
+Use fresh output directories for the two validation commands. See the
+[JSBSim model onboarding guide](jsbsim_model_onboarding.md) for replay bindings.
+
 ## 4. Verify the installation
 
 Start with a single-process headless run. It generates plans, reports, telemetry
 and a plot in a fresh directory under ignored `results/`:
 
 ```bash
-.venv/bin/python examples/trajectory_3d.py --no-gui --workers 1
+.venv/bin/python examples/trajectory_3d.py --no-gui --planning-mode centralized --workers 1
 ```
 
 For the interactive editor/viewer, run on a graphical desktop:
@@ -211,7 +227,9 @@ for the actual renderer; requesting GPU mode does not prove GPU use.
 
 GitHub Actions defines fresh Ubuntu 24.04 / Python 3.12 installations for both
 Python setup paths, dependency diagnostics, focused regression tests and
-headless example runs. Its full-backend job runs the complete test suite.
+headless example runs. Its full-backend job installs the JSBSim extra, fetches
+the pinned X8 and Rascal assets and requires the focused JSBSim tests to run
+without skips before running the complete test suite.
 The optional PX4 image, desktop GUI and GPU are not covered by that workflow.
 Check the repository's [Actions page](https://github.com/papantonin/SwarmTraj/actions)
 for actual workflow results; a workflow definition alone does not indicate a

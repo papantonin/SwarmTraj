@@ -16,6 +16,7 @@ import numpy as np
 
 from benchmark_scaling_campaign import decode, sources
 from swarm_sim.trajectory2d import Trajectory
+from swarm_sim.trajectory2d.aircraft_profiles import aircraft_profile_from_dict
 from swarm_sim.trajectory2d.execution import simulate
 import swarm_sim.trajectory2d.execution as execution
 from swarm_sim.trajectory2d.execution_safety import envelope_margins
@@ -31,6 +32,8 @@ def load_plan(record):
     values = {k: record[mapping.get(k, k)] for k in Trajectory.__dataclass_fields__
               if mapping.get(k, k) in record}
     values['flight_parameters'] = FlightLimits(**values['flight_parameters'])
+    if values.get('aircraft_profile') is not None:
+        values['aircraft_profile'] = aircraft_profile_from_dict(values['aircraft_profile']['profile'])
     return Trajectory(**values)
 
 

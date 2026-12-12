@@ -21,23 +21,54 @@ runs CPU-bound loops on multiple processors without depending on the GIL.
 
 ## Settings
 
+The default launcher runs one independent full fleet calculation per simulated
+aircraft. To limit concurrent replica processes on the host while still
+performing every calculation, use a positive replica cap.
+
+```bash
+.venv/bin/python examples/trajectory_3d.py --no-gui --replica-workers 2
+```
+
+In the Python API, pass `replica_workers=2` to `plan_replicated_mission` or to
+`prepare_mission` with `replicated=True`. The cap applies to batches of fresh
+replica processes and preserves exact fingerprint agreement and own-plan
+exports. It can reduce concurrent resource demand, while waiting for earlier
+batches can increase time to agreement. `--workers` sets the catalog-worker
+limit in each replica independently. With multiple catalog workers per
+replica, several inner pools can run at once. The replica cap alone does not
+bound the total number of host processes. Use the default `--workers 1` to
+avoid nested catalog pools.
+
+`planning_report.json` records the requested and effective replica limits
+under `timings`. With `--prepare-in-flight` it also records the guarded
+acknowledgement deadline, available planning budget after upload (centralized
+mode only) and acknowledgement allowances, measured planning wall time, and
+the delay used by the gate. Without `--planning-latency`, the gate uses the
+measured wall time, including replica batch waits. If readiness fails, the
+report identifies each blocked aircraft and the observed cause. These timing
+details stay outside the mission fingerprint. The configured activation
+time and arrival deadline remain in force.
+
+The following commands configure catalog workers for a single fleet planner.
+
 ```bash
 # Automatic: min(number of drones, available logical CPUs)
-.venv/bin/python examples/trajectory_3d.py --approach-spread 180 --horizon 150 --workers 0
+.venv/bin/python examples/trajectory_3d.py --planning-mode centralized --approach-spread 180 --horizon 150 --workers 0
 
 # Choose 2 or 4 processes, depending on the machine
-.venv/bin/python examples/trajectory_3d.py --approach-spread 180 --horizon 150 --workers 2
-.venv/bin/python examples/trajectory_3d.py --approach-spread 180 --horizon 150 --workers 4
+.venv/bin/python examples/trajectory_3d.py --planning-mode centralized --approach-spread 180 --horizon 150 --workers 2
+.venv/bin/python examples/trajectory_3d.py --planning-mode centralized --approach-spread 180 --horizon 150 --workers 4
 
 # Same numerical optimization, but sequential execution
-.venv/bin/python examples/trajectory_3d.py --workers 1
+.venv/bin/python examples/trajectory_3d.py --planning-mode centralized --workers 1
 
 # Pre-optimization reference path: sequential, checking every step
 .venv/bin/python examples/trajectory_3d.py --generator-mode geometric --workers 1 --rollout-check-interval 1
 ```
 
-The current **launcher** defaults to one native worker; `--workers 0` explicitly
-requests automatic spawn scheduling. Python production selection is retired. The **Python API** keeps
+Each planner defaults to one catalog worker. `--workers 0` requests automatic
+spawn scheduling. These commands set `--planning-mode centralized` so they
+measure catalog parallelism in one fleet planner. The **Python API** keeps
 `Config(planning_workers=1)` to avoid implicitly creating processes in a notebook
 or host application. Setting `planning_workers=0`, `2` or `4` in a script with
 an `if __name__ == "__main__":` guard enables parallel execution.

@@ -65,7 +65,22 @@ therefore differ from their designation values. Physical, obstacle and pair
 checks include the entire preparation interval. The common activation time is
 distinct from the configured per-drone extra-loiter interval.
 
-Preparation models one shared upload link, in sorted ID order:
+In the default replicated launcher mode, every simulated drone receives the
+same designation snapshot at t=0 and calculates the full joint plan locally.
+After every fingerprint agrees, the simulation models acknowledgements in
+parallel. The modeled agreement time is the wall time of the full replicated
+planning step, including process startup and the agreement check, or the
+explicit `--planning-latency` value. Each replica retains its own trajectory,
+so the readiness calculation is:
+
+```text
+acknowledged_k = agreement_time + acknowledgement_delay
+latest_ready = activation_time - clock_error - activation_guard
+activate iff every acknowledgement exists and acknowledged_k <= latest_ready
+```
+
+In `--planning-mode centralized`, preparation models one shared upload link,
+in sorted ID order:
 
 ```text
 upload_finished_k = planning_duration + (rank_k + 1) upload_delay
@@ -84,18 +99,19 @@ failure retains its original status even if preparation would also fail.
 |---|---|---|
 | `--prepare-in-flight` | Off | Enable the simulated readiness gate |
 | `--activation-time` | 3 s | Future activation relative to designation; normally increase explicitly for preparation |
-| `--upload-delay` | 0.25 s | Per-plan sequential upload duration |
-| `--ack-delay` | 0.1 s | Delay from upload completion to acknowledgement |
+| `--upload-delay` | 0.25 s | Per-plan sequential upload duration in centralized mode |
+| `--ack-delay` | 0.1 s | Delay from agreement or upload completion to acknowledgement |
 | `--activation-guard` | 0.5 s | Additional readiness guard |
 | `--planning-latency` | Unset | Use measured planner wall time; an explicit value simulates a reproducible duration instead |
 | `--missing-ack ID` | None | Simulate a lost acknowledgement, repeatable |
 
 `Preparation` and `prepare_mission` are also exported by the Python API.
+Pass `replicated=True` to `prepare_mission` for the replicated timeline.
 `planning_report.json` stores the complete readiness timeline under
-`timings.preparation_timeline`. Predicted activation states, loading times and
-readiness are included. With an explicit simulated planning duration, the
-deterministic timeline also appears in `diagnostics.preparation`. Actual wall
-durations remain outside the mission hash. With measured latency, activation
+`timings.preparation_timeline`. It includes predicted activation states,
+readiness and agreement or upload times. With an explicit simulated planning
+duration, the deterministic timeline also appears in `diagnostics.preparation`.
+Actual wall durations remain outside the mission hash. With measured latency, activation
 acceptance can legitimately depend on machine load; the physical plans remain
 deterministic, but the readiness decision is not promised identical.
 
@@ -184,7 +200,7 @@ of a safe continuous-space solution.
 ## Combined four-aircraft example
 
 ```bash
-.venv/bin/python examples/trajectory_3d.py --num-drones 4 \
+.venv/bin/python examples/trajectory_3d.py --num-drones 4 --planning-mode centralized \
   --target 500 500 --horizon 210 --approach-spread 180 \
   --obstacles examples/scenarios/static_obstacles.json \
   --prepare-in-flight --activation-time 30 --planning-latency 5 \

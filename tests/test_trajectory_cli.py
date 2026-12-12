@@ -76,7 +76,7 @@ def test_cli_preserves_common_xyz_objective_by_default(monkeypatch, tmp_path, op
         assert config.obstacle_routing == ("lateral" if "--obstacle-routing" in options else "spatial")
         raise PlanningReached
 
-    monkeypatch.setattr(trajectory, "plan_mission", inspect)
+    monkeypatch.setattr(trajectory, "plan_replicated_mission", inspect)
     script = Path(__file__).resolve().parents[1] / "examples" / "trajectory_2d.py"
     namespace = runpy.run_path(str(script))
     monkeypatch.setattr(sys, "argv", [str(script), "--no-gui", "--output", str(tmp_path), *options])
@@ -88,7 +88,7 @@ def test_failed_planning_exports_diagnostics_and_timings_separately(monkeypatch,
     result = trajectory.Result("no_candidate", "Synthetic failed planning for export test.",
                                counts=(0, 0, 0, 0), diagnostics={"rounds": [], "catalogs": []},
                                timings={"total_wall_s": 0.25})
-    monkeypatch.setattr(trajectory, "plan_mission", lambda *args: result)
+    monkeypatch.setattr(trajectory, "plan_replicated_mission", lambda *args: result)
     script = Path(__file__).resolve().parents[1] / "examples" / "trajectory_2d.py"
     namespace = runpy.run_path(str(script))
     monkeypatch.setattr(sys, "argv", [str(script), "--no-gui", "--output", str(tmp_path)])
@@ -104,9 +104,10 @@ def test_failed_planning_exports_diagnostics_and_timings_separately(monkeypatch,
 
 
 def test_missing_acknowledgement_blocks_cli_execution_and_individual_payloads(monkeypatch, tmp_path):
-    import swarm_sim.trajectory2d.planning as planning
+    import swarm_sim.trajectory2d.replicated as replicated
     import swarm_sim.trajectory2d.execution as execution
-    monkeypatch.setattr(planning, 'plan_mission', lambda *args: trajectory.Result('validated', 'synthetic planning'))
+    monkeypatch.setattr(replicated, 'plan_replicated_mission',
+                        lambda *args: trajectory.Result('validated', 'synthetic planning'))
     monkeypatch.setattr(execution, 'simulate', lambda *args, **kwargs: pytest.fail('blocked mission must not execute'))
     script = Path(__file__).resolve().parents[1] / 'examples' / 'trajectory_2d.py'
     namespace = runpy.run_path(str(script))
@@ -116,6 +117,9 @@ def test_missing_acknowledgement_blocks_cli_execution_and_individual_payloads(mo
     report = json.loads((tmp_path / 'planning_report.json').read_text())
     assert report['status'] == 'preparation_not_ready'
     assert not report['diagnostics']['preparation']['all_ready']
+    gate = report['timings']['preparation_timeline']
+    assert [row['agreement_at_s'] for row in gate['aircraft']] == [5.] * 4
+    assert [row['acknowledged_at_s'] for row in gate['aircraft']] == [5.1, 5.1, None, 5.1]
     assert not list(tmp_path.glob('drone_*.json'))
     assert not (tmp_path / 'report.json').exists()
 
@@ -124,9 +128,10 @@ def test_missing_acknowledgement_blocks_cli_execution_and_individual_payloads(mo
     ['--wind', '-1'], ['--position-noise', 'nan'], ['--position-bias', '-1'],
     ['--clock-drift', '-.01'], ['--wind-heading', 'inf'], ['--disturbance-seed', '-1'],
     ['--upload-delay', '-1'], ['--planning-latency', 'nan'], ['--activation-guard', '-1'],
+    ['--replica-workers', '0'], ['--planning-mode', 'centralized', '--replica-workers', '1'],
 ])
 def test_invalid_execution_settings_are_rejected_before_planning(monkeypatch, tmp_path, options):
-    monkeypatch.setattr(trajectory, 'plan_mission', lambda *a: pytest.fail('planning must not run'))
+    monkeypatch.setattr(trajectory, 'plan_replicated_mission', lambda *a: pytest.fail('planning must not run'))
     script = Path(__file__).resolve().parents[1] / 'examples' / 'trajectory_2d.py'
     namespace = runpy.run_path(str(script))
     monkeypatch.setattr(sys, 'argv', [str(script), '--no-gui', '--output', str(tmp_path), *options])
@@ -144,7 +149,8 @@ def test_cli_passes_disturbances_to_local_execution(monkeypatch, tmp_path):
 
     plans = tuple(trajectory.Trajectory(k, 0, 12, .2, np.zeros((2, 4)), np.zeros(1), 1, 0,
                                       cruise_altitude=60) for k in range(4))
-    monkeypatch.setattr(trajectory, 'plan_mission', lambda *a: trajectory.Result('validated', 'CLI contract test', plans))
+    monkeypatch.setattr(trajectory, 'plan_replicated_mission',
+                        lambda *a: trajectory.Result('validated', 'CLI contract test', plans))
 
     def inspect(plans, config, **options):
         assert options['wind'] == .2 and options['wind_model'] == 'gust'

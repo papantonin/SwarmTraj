@@ -152,9 +152,6 @@ fallback to geometric generation. Source fingerprints distinguish old runs.
 .venv/bin/python scripts/benchmark_physical_missions.py \
   --output results/physical-mission-bench --execute
 
-# Historical local-loss comparison, not an executable mission validation.
-.venv/bin/python scripts/phase2_pullout_bench.py
-
 # Replay the exact original 230 requests, 19 controls and 10 spawn repeats.
 .venv/bin/python scripts/benchmark_scaling_campaign.py \
   --reference results/scaling-campaign-20261028/manifest.json \
@@ -165,6 +162,10 @@ fallback to geometric generation. Source fingerprints distinguish old runs.
 The study originally exposed generator/backend switches. They are removed from
 current preparation: production is fixed to physical C++; archived settings
 remain unchanged with launch disabled. See [production policy](planner_defaults.md).
+
+The historical local pull-out comparison is available in Git at
+`6e36786:scripts/phase2_pullout_bench.py`. For current isolated physics
+checks, see [vertical flight validation](vertical_flight_validation.md).
 
 ## Initial single-level verification
 

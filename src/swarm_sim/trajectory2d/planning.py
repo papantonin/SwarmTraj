@@ -11,6 +11,7 @@ from .dynamics import Limits, Snapshot, propagate, wrap
 from .vertical import descent_error
 from .flight3d import FlightLimits
 from .obstacles import Obstacle
+from .wind_forecast import WindForecast
 
 
 @dataclass(frozen=True)
@@ -80,6 +81,7 @@ class Config:
     numerical_backend: str | None = None  # C++ production; explicit historical producer metadata remains readable.
     aircraft_profiles: tuple = ()  # Complete explicit (drone_id, AircraftProfile) bindings; offline only.
     aircraft_radius: float = 0.0  # Enclosing sphere; zero preserves the legacy point-aircraft model.
+    wind_forecast: WindForecast | None = None  # Designation provenance only.
 
     def for_drone(self, drone_id):
         """Return own physics and shared mission only, never other airframes."""
@@ -126,6 +128,8 @@ class Config:
         return max(self.max_climb_rate, self.descent_rate_limit)
 
     def __post_init__(self):
+        if self.wind_forecast is not None and type(self.wind_forecast) is not WindForecast:
+            raise ValueError("wind_forecast must be a validated WindForecast")
         # Resolve omitted choices once. Persisted/replaced configurations retain
         # their concrete selections; archived records must supply historical defaults.
         if self.generator_mode is None:
@@ -876,8 +880,10 @@ def plan_mission(snapshots: tuple[Snapshot, ...], config: Config = Config(dimens
 
 def mission_document(result, config, snapshots, *, aircraft_profile=None):
     config.require_aircraft_ids(s.drone_id for s in snapshots)
+    config_record = asdict(config)
+    config_record.pop("wind_forecast")
     document = {"schema": "swarm-flight3d-v3" if config.coupled_flight else "swarm-trajectory-3d-v2" if config.dimensions == 3 else "swarm-trajectory2d-v1", "prng": "NumPy PCG64 / SeedSequence",
-                "numpy_version": np.__version__, "config": asdict(config),
+                "numpy_version": np.__version__, "config": config_record,
                 "snapshots": [asdict(s) for s in snapshots], "status": result.status,
                 "reason": result.reason, "counts": result.counts,
                 "search_nodes": result.search_nodes,
@@ -885,6 +891,8 @@ def mission_document(result, config, snapshots, *, aircraft_profile=None):
                 "minimum_distance_lower_bound": result.minimum_distance_lower_bound,
                 "required_distance": result.required_distance,
                 "plans": [p.to_dict() for p in result.plans]}
+    if config.wind_forecast is not None:
+        document["wind_forecast"] = config.wind_forecast.record()
     if config.numerical_backend == 'cpp':
         from .native_backend import identity
         document['numerical_backend_identity'] = identity()

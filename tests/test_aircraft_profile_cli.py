@@ -39,7 +39,7 @@ def test_profile_parameters_reach_all_four_drone_configuration(launcher, monkeyp
         assert config.descent_angle_deg == 30 and config.horizon == 90
         assert config.max_altitude == 200 and config.position_error == 2
         raise PlanningReached
-    monkeypatch.setitem(launcher['main'].__globals__, 'plan_mission', inspect)
+    monkeypatch.setitem(launcher['main'].__globals__, 'plan_replicated_mission', inspect)
     with pytest.raises(PlanningReached):
         launch(launcher, monkeypatch, tmp_path, '--aircraft-profile', path)
     assert not list(tmp_path.iterdir())
@@ -53,7 +53,8 @@ def test_profile_parameters_reach_all_four_drone_configuration(launcher, monkeyp
     ('max-descent-rate', 10), ('max-vertical-acceleration', 1),
 ))
 def test_physical_overrides_rejected_even_when_equal_to_profile(launcher, monkeypatch, tmp_path, option, value):
-    monkeypatch.setitem(launcher['main'].__globals__, 'plan_mission', lambda *a: pytest.fail('invalid configuration must not plan'))
+    monkeypatch.setitem(launcher['main'].__globals__, 'plan_replicated_mission',
+                        lambda *a: pytest.fail('invalid configuration must not plan'))
     with pytest.raises(SystemExit) as error:
         launch(launcher, monkeypatch, tmp_path, '--aircraft-profile', REFERENCE, f'--{option}={value}')
     assert error.value.code == 2 and not list(tmp_path.iterdir())
@@ -62,7 +63,8 @@ def test_physical_overrides_rejected_even_when_equal_to_profile(launcher, monkey
 @pytest.mark.parametrize('arguments', (['--dimensions', '2'], ['--flight-model', 'legacy'],
     ['--aircraft-profile', str(TRAINING)], ['--drone-speed', '8', '--drone-speed', '12', '--drone-speed', '12', '--drone-speed', '12']))
 def test_incompatible_modes_multiple_profiles_or_speeds_rejected(launcher, monkeypatch, tmp_path, arguments):
-    monkeypatch.setitem(launcher['main'].__globals__, 'plan_mission', lambda *a: pytest.fail('invalid profile usage must not plan'))
+    monkeypatch.setitem(launcher['main'].__globals__, 'plan_replicated_mission',
+                        lambda *a: pytest.fail('invalid profile usage must not plan'))
     with pytest.raises(SystemExit) as error:
         launch(launcher, monkeypatch, tmp_path, '--aircraft-profile', TRAINING, *arguments)
     assert error.value.code == 2 and not list(tmp_path.iterdir())
@@ -82,14 +84,15 @@ def test_mission_controls_remain_configurable_without_changing_airframe(launcher
         assert all(s.speed == 11 for s in snapshots)
         assert config.max_altitude == 170 and config.descent_angle_deg == 0
         raise PlanningReached
-    monkeypatch.setitem(launcher['main'].__globals__, 'plan_mission', inspect)
+    monkeypatch.setitem(launcher['main'].__globals__, 'plan_replicated_mission', inspect)
     with pytest.raises(PlanningReached):
         launch(launcher, monkeypatch, tmp_path, '--aircraft-profile', TRAINING,
                '--airspeed', 11, '--max-altitude', 170, '--descent-angle', 0)
 
 
 def test_failed_mission_keeps_profile_identity_and_no_individual_payload(launcher, monkeypatch, tmp_path):
-    monkeypatch.setitem(launcher['main'].__globals__, 'plan_mission', lambda *a: trajectory.Result('no_candidate', 'Synthetic profile export test'))
+    monkeypatch.setitem(launcher['main'].__globals__, 'plan_replicated_mission',
+                        lambda *a: trajectory.Result('no_candidate', 'Synthetic profile export test'))
     assert launch(launcher, monkeypatch, tmp_path, '--aircraft-profile', TRAINING) == 2
     document = json.loads((tmp_path / 'mission.json').read_text())
     report = json.loads((tmp_path / 'planning_report.json').read_text())
@@ -102,7 +105,8 @@ def test_failed_mission_keeps_profile_identity_and_no_individual_payload(launche
 def test_individual_payloads_get_only_common_profile_and_own_plan(launcher, monkeypatch, tmp_path):
     plans = tuple(trajectory.Trajectory(k, 0, 12, .2, np.zeros((2, 4)), np.zeros(1), 1, 0,
                                       cruise_altitude=60) for k in range(4))
-    monkeypatch.setitem(launcher['main'].__globals__, 'plan_mission', lambda *a: trajectory.Result('validated', 'Synthetic payload contract', plans))
+    monkeypatch.setitem(launcher['main'].__globals__, 'plan_replicated_mission',
+                        lambda *a: trajectory.Result('validated', 'Synthetic payload contract', plans))
     class PayloadsWritten(Exception):
         pass
     def stop(*args, **kwargs):

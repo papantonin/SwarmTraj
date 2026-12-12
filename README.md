@@ -29,18 +29,19 @@ screenshot to view it at full resolution.
 ## Overview
 
 SwarmTraj plans coordinated 3D missions for fixed-wing UAV fleets from one shared
-initial snapshot. It generates and validates candidate trajectories offline,
-selects a compatible fleet plan, and executes each aircraft's own plan using only
-its own state and clock, without inter-aircraft telemetry. Python handles the
-interface, orchestration and visualization; C++20 runs physical planning and local
-flight execution, and a separate adapter connects to PX4/Gazebo SITL experiments.
+initial snapshot. The native simulator runs the complete planner independently
+for each aircraft from the same snapshot and seed. After the results agree,
+each aircraft follows its own trajectory using only its own state and clock.
+Python handles the interface, orchestration and visualization. C++20 runs
+physical planning and local flight execution. A separate adapter connects to
+PX4/Gazebo SITL experiments.
 
 ## Features
 
 - **3D flight dynamics** — coupled point-mass dynamics with airspeed, bank,
   thrust, drag and flight-envelope checks.
 - **Multi-aircraft coordination** — reproducible candidate generation and bounded
-  joint selection.
+  joint selection replicated in one process per simulated aircraft.
 - **Robust separation checks** — full-horizon XYZ checks with tracking-error and
   clock-uncertainty margins.
 - **Obstacle avoidance** — static boxes and cylinders, routing proposals and
@@ -109,6 +110,8 @@ independent full-horizon separation and clearance rechecks before execution.
 | Installation | [New-machine setup and troubleshooting](docs/installation.md) |
 | Usage and parameters | [3D trajectories](docs/trajectory_3d.md) · [Mission editor](docs/scenario_editor.md) |
 | Coordination and physics | [Architecture](docs/architecture.md) · [Flight model](docs/flight_model_3d.md) |
+| JSBSim maneuver experiments | [Single-aircraft trim and hold bench](docs/jsbsim_maneuvers.md) |
+| Civil survey controller interface | [Timed trajectory input and simulation evidence](docs/trajectory_controller.md) |
 | Aircraft configuration | [Custom physical parameters and JSON profiles](docs/aircraft_profiles.md#configure-your-own-powered-fixed-wing-aircraft) |
 | C++ backend | [Defaults and installation](docs/planner_defaults.md) · [Native kernel and benchmarks](docs/native_kernel.md) |
 | Validation and trials | [Scenario campaigns](docs/scaling_campaign.md) · [Flight-envelope validation](docs/flight_envelope_validation.md) |
